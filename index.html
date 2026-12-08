@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Combine Files into One PDF</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <!--
+    CDN dependency: pdf-lib 1.17.1 (MIT licence)
+    Creates the output PDF: copies pages from PDFs, places images on A4/Letter
+    pages, draws the Index and email pages, and saves the final file.
+    Loaded as a classic script so it is ready before app.js runs. Exposes window.PDFLib.
+    The .eml and .msg parsers are loaded by app.js, which explains them in its header comment.
+  -->
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>Combine Files into One PDF</h1>
+      <p class="subtitle">
+        Add PDFs, images, emails (.eml) and Outlook messages (.msg). Everything happens in your
+        browser: your files are never uploaded anywhere.
+      </p>
+    </header>
+
+    <!-- Step 1: add files -->
+    <section class="card">
+      <h2>1. Add your files</h2>
+      <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Choose files or drop them here">
+        <strong>Drag files here</strong>
+        <span>or <span class="link">click to choose files</span></span>
+        <small>PDF, JPG, PNG, GIF, WEBP, MSG, EML</small>
+      </div>
+      <input id="fileInput" type="file" multiple hidden
+             accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.msg,.eml" />
+    </section>
+
+    <!-- Step 2: arrange order -->
+    <section class="card">
+      <div class="row-between">
+        <h2>2. Arrange the order</h2>
+        <span id="fileCount" class="muted"></span>
+      </div>
+      <p class="muted">The combined PDF follows this list from top to bottom. Use ▲ and ▼, or drag a row.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>File name</th>
+              <th>Type</th>
+              <th>Size</th>
+              <th>Status</th>
+              <th>Order</th>
+              <th><span class="sr-only">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody id="fileRows"></tbody>
+        </table>
+      </div>
+      <p id="emptyMsg" class="muted center">No files added yet.</p>
+    </section>
+
+    <!-- Step 3: options -->
+    <section class="card">
+      <h2>3. Options</h2>
+      <div class="options">
+        <label>Page size
+          <select id="pageSize">
+            <option value="A4" selected>A4</option>
+            <option value="LETTER">US Letter</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="includeAttachments" checked />
+          Add images and PDFs attached to emails after each email
+        </label>
+      </div>
+    </section>
+
+    <!-- Step 4: create and download -->
+    <section class="card">
+      <h2>4. Create your PDF</h2>
+      <div class="actions-bar">
+        <button id="processBtn" class="primary" disabled>Create combined PDF</button>
+        <button id="downloadBtn" class="success" disabled>Download combined PDF</button>
+        <button id="clearBtn" class="ghost" disabled>Clear all</button>
+      </div>
+
+      <div id="progressWrap" class="progress-wrap" hidden>
+        <div class="progress" role="progressbar" aria-label="Progress">
+          <div id="progressBar"></div>
+        </div>
+        <p id="progressText" class="muted"></p>
+      </div>
+
+      <div id="resultBox" class="result" hidden></div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
