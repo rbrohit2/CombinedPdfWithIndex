@@ -61,6 +61,15 @@ header h1 { margin: 0 0 4px; font-size: 1.8rem; }
 
 /* Table */
 .table-wrap { overflow-x: auto; }
+.desc-input {
+  width: 100%;
+  min-width: 150px;
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 4px 6px;
+  border: 1px solid #c9d2e3;
+  border-radius: 6px;
+}
 table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }

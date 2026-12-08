@@ -14,7 +14,7 @@
  * CDN problem with one of them does not stop PDFs or images from working.
  */
 
-const { PDFDocument, StandardFonts, rgb } = window.PDFLib || {};
+const { PDFDocument, PDFName, StandardFonts, rgb } = window.PDFLib || {};
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -238,6 +238,7 @@ function addFiles(fileList) {
       type,
       status: unsupported ? 'skipped' : 'ready',
       error: unsupported ? 'Unsupported file type. It will be skipped.' : '',
+      description: '', // optional text shown in the index
     });
   }
   itemsChanged();
@@ -294,6 +295,13 @@ function buildRow(item, index) {
     class: 'row-item',
   },
     h('td', { class: 'num' }, index + 1),
+    h('td', {},
+      h('input', {
+        type: 'text', class: 'desc-input', maxlength: '200', placeholder: 'Optional',
+        value: item.description || '', disabled: busy, 'aria-label': `Description for ${item.name}`,
+        oninput: (e) => { item.description = e.target.value; markOutputStale(); },
+      }),
+    ),
     h('td', { class: 'name', title: item.name }, item.name),
     h('td', {}, item.type.label),
     h('td', { class: 'num' }, formatBytes(item.size)),
@@ -357,6 +365,15 @@ function updateControls() {
   els.attachments.disabled = busy;
 }
 
+/** Typing a description changes the index, so any finished PDF is out of date. */
+function markOutputStale() {
+  if (!output) return;
+  URL.revokeObjectURL(output.url);
+  output = null;
+  els.result.hidden = true;
+  updateControls();
+}
+
 function showResult(text, kind = 'info') {
   els.result.textContent = text;
   els.result.className = `result ${kind}`;
@@ -416,7 +433,7 @@ async function createPdf() {
     // 2) Build the index page (its size depends on the page numbers, so it is laid out first)
     setProgress(0.85, 'Building the index page…');
     await tick();
-    const indexDoc = await buildIndex(parts, opts.pageSize);
+    const { doc: indexDoc, links } = await buildIndex(parts, opts.pageSize);
 
     // 3) Assemble: index first, then each file in order
     const out = await PDFDocument.create();
@@ -430,6 +447,21 @@ async function createPdf() {
       await tick();
       const pages = await out.copyPages(parts[k].doc, parts[k].doc.getPageIndices());
       for (const page of pages) out.addPage(page);
+    }
+
+    // 3b) Make each index row a clickable link to its file's first page.
+    // The index was copied in as the first pages, so the link positions still match.
+    for (const link of links) {
+      const [x1, y1, x2, y2] = link.rect;
+      const target = out.getPage(link.to);
+      const annot = out.context.register(out.context.obj({
+        Type: PDFName.of('Annot'),
+        Subtype: PDFName.of('Link'),
+        Rect: [x1, y1, x2, y2],
+        Border: [0, 0, 0],
+        Dest: [target.ref, PDFName.of('Fit')],
+      }));
+      out.getPage(link.from).node.addAnnot(annot);
     }
 
     // 4) Save, optimised with object streams for a smaller file
@@ -770,6 +802,7 @@ function makeEntries(parts, indexPages) {
   return parts.map((p) => {
     const entry = {
       name: p.item.name,
+      description: p.item.description || '',
       type: p.item.type.label,
       page,
       subs: p.subs.map((s) => ({ name: s.name, type: s.type, page: page + s.offset })),
@@ -785,8 +818,8 @@ async function buildIndex(parts, pageSize) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const entries = makeEntries(parts, indexPages);
     const total = indexPages + parts.reduce((sum, p) => sum + p.pages, 0);
-    const doc = await drawIndex(entries, total, pageSize);
-    if (doc.getPageCount() === indexPages) return doc;
+    const { doc, links } = await drawIndex(entries, total, pageSize);
+    if (doc.getPageCount() === indexPages) return { doc, links };
     indexPages = doc.getPageCount();
   }
   throw new UserError('Could not lay out the index page.');
@@ -801,12 +834,15 @@ async function drawIndex(entries, totalPages, pageSize) {
   const grey = rgb(0.4, 0.42, 0.47);
   const ROW = 18;
   const noX = MARGIN;
-  const nameX = MARGIN + 34;
+  const descX = MARGIN + 34;
+  const descW = 140;
+  const nameX = descX + descW + 8;
   const pageW = 70;
   const typeW = 130;
   const rightX = w - MARGIN;
   const typeX = rightX - pageW - typeW;
   const nameW = typeX - nameX - 12;
+  const links = []; // clickable regions: { from, to, rect } (0-based page indexes)
 
   let page;
   let y;
@@ -820,12 +856,15 @@ async function drawIndex(entries, totalPages, pageSize) {
     page.drawText(t, { x: rx - font.widthOfTextAtSize(t, size), y: baseline, size, font, color });
   };
   const ensure = (height) => { if (y - height < MARGIN) newPage(); };
-  const drawRow = (no, name, type, pageNo, font, size, color) => {
+  const drawRow = (no, desc, name, type, pageNo, font, size, color) => {
     const base = y - 13;
     text(no, noX, base, font, size, color);
+    text(fit(desc, font, size - 1, descW), descX, base, font, size - 1, color);
     text(fit(name, font, size, nameW), nameX, base, font, size, color);
     text(fit(type, font, size, typeW - 10), typeX, base, font, size, color);
     textRight(String(pageNo), rightX, base, font, size, color);
+    // The whole row is clickable and jumps to the file's first page
+    links.push({ from: doc.getPageCount() - 1, to: pageNo - 1, rect: [MARGIN, y - ROW, rightX, y] });
   };
 
   newPage();
@@ -834,6 +873,7 @@ async function drawIndex(entries, totalPages, pageSize) {
   text(`${entries.length} file(s), ${totalPages} page(s) in total, including this index`, MARGIN, y, regular, 10, grey);
   y -= 26;
   text('No.', noX, y - 12, bold, 10);
+  text('Description', descX, y - 12, bold, 10);
   text('File name', nameX, y - 12, bold, 10);
   text('Type', typeX, y - 12, bold, 10);
   textRight('Start page', rightX, y - 12, bold, 10);
@@ -842,16 +882,16 @@ async function drawIndex(entries, totalPages, pageSize) {
 
   entries.forEach((entry, i) => {
     ensure(ROW);
-    drawRow(String(i + 1), entry.name, entry.type, entry.page, regular, 10, black);
+    drawRow(String(i + 1), entry.description, entry.name, entry.type, entry.page, regular, 10, black);
     y -= ROW;
     for (const sub of entry.subs) {
       ensure(ROW);
-      drawRow('', `    ${sub.name}`, sub.type, sub.page, regular, 9, grey);
+      drawRow('', '', `    ${sub.name}`, sub.type, sub.page, regular, 9, grey);
       y -= ROW;
     }
   });
 
-  return doc;
+  return { doc, links };
 }
 
 // ---------------------------------------------------------------------------
