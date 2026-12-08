@@ -20,7 +20,7 @@ const { PDFDocument, PDFName, StandardFonts, rgb } = window.PDFLib || {};
 // Settings
 // ---------------------------------------------------------------------------
 const PAGE_SIZES = { A4: [595.28, 841.89], LETTER: [612, 792] }; // points (72 per inch)
-const MARGIN = 40;            // page margin in points
+const MARGIN = 24;            // page margin in points (about 1/3 inch)
 const LINE_FACTOR = 1.35;     // line height relative to font size
 const MAX_IMAGE_SIDE = 2000;  // images are shrunk so the longest side is at most this many pixels
 const JPEG_QUALITY = 0.85;    // 0 to 1; lower gives a smaller file
@@ -859,15 +859,30 @@ async function drawIndex(entries, totalPages, pageSize) {
   const black = rgb(0, 0, 0);
   const grey = rgb(0.4, 0.42, 0.47);
   const ROW = 18;
-  const noX = MARGIN;
-  const descX = MARGIN + 34;
-  const descW = 140;
-  const nameX = descX + descW + 8;
-  const pageW = 70;
-  const typeW = 130;
+  // Column widths fit their content; the file name column takes the remaining space.
+  const GAP = 14;
   const rightX = w - MARGIN;
-  const typeX = rightX - pageW - typeW;
-  const nameW = typeX - nameX - 12;
+  const usable = w - 2 * MARGIN;
+  const widest = (values, font, size) =>
+    Math.max(...values.map((v) => font.widthOfTextAtSize(sanitize(v), size)));
+  const allRows = entries.flatMap((e) => [e, ...e.subs]);
+
+  const noW = Math.max(bold.widthOfTextAtSize('No.', 10), widest(entries.map((_, i) => String(i + 1)), regular, 10)) + GAP;
+  const descW = Math.min( // capped at 35% of the width so long descriptions do not squeeze the file name
+    Math.max(bold.widthOfTextAtSize('Description', 10), widest(entries.map((e) => e.description || ''), regular, 9)) + GAP,
+    usable * 0.35,
+  );
+  const pageW = Math.max(bold.widthOfTextAtSize('Start page', 10), widest(allRows.map((r) => String(r.page)), regular, 10));
+  const typeW = Math.min( // capped at 25% of the width
+    Math.max(bold.widthOfTextAtSize('Type', 10), widest(allRows.map((r) => r.type), regular, 9)) + GAP,
+    usable * 0.25,
+  );
+
+  const noX = MARGIN;
+  const descX = noX + noW;
+  const nameX = descX + descW;
+  const typeX = rightX - pageW - GAP - typeW;
+  const nameW = typeX - nameX - GAP;
   const links = []; // clickable regions: { from, to, rect } (0-based page indexes)
 
   let page;
