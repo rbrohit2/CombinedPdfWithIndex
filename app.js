@@ -609,6 +609,23 @@ async function parseEml(bytes) {
   };
 }
 
+/** Reads the From/To/Cc/Date lines of an internet-style header block (first value wins). */
+function parseHeaders(raw) {
+  const out = {};
+  let current = null;
+  for (const line of String(raw || '').split(/\r?\n/)) {
+    if (/^\s/.test(line) && current) { out[current] += ` ${line.trim()}`; continue; } // folded line
+    const m = line.match(/^([A-Za-z-]+):\s*(.*)$/);
+    if (m) {
+      current = m[1].toLowerCase();
+      if (!(current in out)) out[current] = m[2];
+    } else {
+      current = null;
+    }
+  }
+  return { from: out.from, to: out.to, cc: out.cc, date: out.date };
+}
+
 async function parseMsg(bytes) {
   const mod = await loadModule(CDN.msgReader, 'Outlook (.msg) reader');
   const MsgReader = [mod.default, mod.default && mod.default.default, mod]
@@ -623,9 +640,10 @@ async function parseMsg(bytes) {
   }
   if (info.error) throw new UserError(`This .msg file could not be read: ${info.error}`);
 
+  const headers = parseHeaders(info.headers);
   const recipientsOf = (type) => (info.recipients || [])
     .filter((r) => String(r.recipType || '').toLowerCase() === type)
-    .map((r) => formatAddress({ name: r.name, address: r.email }));
+    .map((r) => formatAddress({ name: r.name, address: r.email || r.smtpAddress }));
 
   const attachments = (info.attachments || []).map((a) => {
     let data = null;
@@ -640,11 +658,19 @@ async function parseMsg(bytes) {
     return { name, bytes: data, size: data ? data.byteLength : a.contentLength || 0 };
   });
 
+  const sender = formatAddress({
+    name: info.senderName,
+    address: info.senderEmail || info.senderSmtpAddress || info.sentRepresentingSmtpAddress,
+  });
+  if (!sender && !headers.from) {
+    console.warn('.msg sender not found. Fields the reader returned:', Object.keys(info));
+  }
+
   return {
-    from: formatAddress({ name: info.senderName, address: info.senderEmail }),
-    to: recipientsOf('to').join(', '),
-    cc: recipientsOf('cc').join(', '),
-    date: formatDate(info.clientSubmitTime || info.messageDeliveryTime),
+    from: sender || headers.from || '',
+    to: recipientsOf('to').join(', ') || headers.to || '',
+    cc: recipientsOf('cc').join(', ') || headers.cc || '',
+    date: formatDate(info.clientSubmitTime || info.messageDeliveryTime || info.creationTime || headers.date),
     subject: info.subject || '(no subject)',
     body: (info.body || '').trim(),
     attachments,
