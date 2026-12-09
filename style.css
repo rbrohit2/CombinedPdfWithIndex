@@ -70,6 +70,16 @@ header h1 { margin: 0 0 4px; font-size: 1.8rem; }
   border: 1px solid #c9d2e3;
   border-radius: 6px;
 }
+.index-fields { display: grid; gap: 12px; margin-top: 16px; }
+.field { display: grid; gap: 4px; }
+.field > span { font-size: 0.9rem; font-weight: 600; }
+.field input, .field textarea {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #c9d2e3;
+  border-radius: 8px;
+  width: 100%;
+}
 table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }

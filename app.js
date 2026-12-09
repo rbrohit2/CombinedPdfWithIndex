@@ -53,6 +53,8 @@ const els = {
   progressBar: $('#progressBar'),
   progressText: $('#progressText'),
   result: $('#resultBox'),
+  indexTitle: $('#indexTitle'),
+  indexNote: $('#indexNote'),
 };
 
 const STATUS_TEXT = { ready: 'Ready', done: 'Included', skipped: 'Skipped' };
@@ -363,6 +365,8 @@ function updateControls() {
   els.clear.disabled = busy || items.length === 0;
   els.pageSize.disabled = busy;
   els.attachments.disabled = busy;
+  els.indexTitle.disabled = busy;
+  els.indexNote.disabled = busy;
 }
 
 /** Typing a description changes the index, so any finished PDF is out of date. */
@@ -399,7 +403,12 @@ async function createPdf() {
 
   busy = true;
   invalidateOutput();
-  const opts = { pageSize: els.pageSize.value, includeAttachments: els.attachments.checked };
+  const opts = {
+    pageSize: els.pageSize.value,
+    includeAttachments: els.attachments.checked,
+    indexTitle: els.indexTitle.value.trim(),
+    indexNote: els.indexNote.value.trim(),
+  };
   els.progressWrap.hidden = false;
   setProgress(0, 'Starting…');
   render();
@@ -433,7 +442,7 @@ async function createPdf() {
     // 2) Build the index page (its size depends on the page numbers, so it is laid out first)
     setProgress(0.85, 'Building the index page…');
     await tick();
-    const { doc: indexDoc, links } = await buildIndex(parts, opts.pageSize);
+    const { doc: indexDoc, links } = await buildIndex(parts, opts.pageSize, opts);
 
     // 3) Assemble: index first, then each file in order
     const out = await PDFDocument.create();
@@ -839,19 +848,19 @@ function makeEntries(parts, indexPages) {
 }
 
 /** Repeats the layout until the index's own page count stops changing. */
-async function buildIndex(parts, pageSize) {
+async function buildIndex(parts, pageSize, meta = {}) {
   let indexPages = 1;
   for (let attempt = 0; attempt < 5; attempt++) {
     const entries = makeEntries(parts, indexPages);
     const total = indexPages + parts.reduce((sum, p) => sum + p.pages, 0);
-    const { doc, links } = await drawIndex(entries, total, pageSize);
+    const { doc, links } = await drawIndex(entries, total, pageSize, meta);
     if (doc.getPageCount() === indexPages) return { doc, links };
     indexPages = doc.getPageCount();
   }
   throw new UserError('Could not lay out the index page.');
 }
 
-async function drawIndex(entries, totalPages, pageSize) {
+async function drawIndex(entries, totalPages, pageSize, meta = {}) {
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -909,8 +918,15 @@ async function drawIndex(entries, totalPages, pageSize) {
   };
 
   newPage();
-  text('Index', MARGIN, y - 22, bold, 22);
+  // Top left: heading, then optional description, then the summary line
+  text(fit(meta.indexTitle || 'Index', bold, 22, usable), MARGIN, y - 22, bold, 22);
   y -= 40;
+  for (const line of wrapText(sanitize(meta.indexNote || ''), regular, 10, usable)) {
+    if (!line) continue;
+    text(line, MARGIN, y - 10, regular, 10);
+    y -= 14;
+  }
+  if (meta.indexNote) y -= 6;
   text(`${entries.length} file(s), ${totalPages} page(s) in total, including this index`, MARGIN, y, regular, 10, grey);
   y -= 26;
   text('No.', noX, y - 12, bold, 10);
@@ -985,6 +1001,8 @@ window.addEventListener('drop', (e) => {
 
 els.pageSize.addEventListener('change', itemsChanged);
 els.attachments.addEventListener('change', itemsChanged);
+els.indexTitle.addEventListener('input', markOutputStale);
+els.indexNote.addEventListener('input', markOutputStale);
 els.process.addEventListener('click', createPdf);
 els.download.addEventListener('click', downloadOutput);
 els.clear.addEventListener('click', clearAll);
