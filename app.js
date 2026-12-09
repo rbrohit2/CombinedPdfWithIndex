@@ -926,7 +926,7 @@ async function drawIndex(entries, totalPages, pageSize, meta = {}) {
     text(line, MARGIN, y - 10, regular, 10);
     y -= 14;
   }
-  if (meta.indexNote) y -= 6;
+  if (meta.indexNote) y -= 14; // clear space below the description before the summary line
   text(`${entries.length} file(s), ${totalPages} page(s) in total, including this index`, MARGIN, y, regular, 10, grey);
   y -= 26;
   text('No.', noX, y - 12, bold, 10);
